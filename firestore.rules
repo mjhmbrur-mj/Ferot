@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'mjhmbrur@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidBooking() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['name','mobile','area','materials','estimatedKg','pickupCode','status','createdAt'])
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 80
+        && d.mobile is string && d.mobile.size() >= 11 && d.mobile.size() <= 15
+        && d.area is string && d.area.size() >= 2 && d.area.size() <= 200
+        && d.materials is list && d.materials.size() >= 1 && d.materials.size() <= 10
+        && d.estimatedKg is number && d.estimatedKg > 0 && d.estimatedKg <= 1000
+        && d.pickupCode is string && d.pickupCode.size() >= 6 && d.pickupCode.size() <= 20
+        && d.status == 'pending'
+        && d.createdAt is timestamp;
+    }
+
+    // Bookings: anyone may create a valid pending booking.
+    // Only the admin can read, update, or delete bookings.
+    match /bookings/{bookingId} {
+      allow create: if isValidBooking();
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Collectors, B2B clients, EPR records: admin only.
+    match /collectors/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /b2bClients/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /eprRecords/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Live rate card and public impact totals: public read, admin write.
+    match /rates/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /stats/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Everything else is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
